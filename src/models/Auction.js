@@ -42,7 +42,16 @@ const auctionSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: "User",
     required: true
-  }
+  },
+  currentHighestBid : {
+    type: Number,
+    default: null
+  },
+  highestBidder : {
+    type : mongoose.Schema.Types.ObjectId,
+    ref : "User",
+    default : null
+  } //can use .populate("highestBidder") to retrive user details
 },{timestamps: true})
 
 auctionSchema.pre("validate", function () {

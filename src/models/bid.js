@@ -1,6 +1,6 @@
 import mongoose from "mongoose"
 
-const bid = new mongoose.Schema({
+const bidSchema = new mongoose.Schema({
     auction : {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Auction",
@@ -15,10 +15,7 @@ const bid = new mongoose.Schema({
         type: Number,
         min: [0,'price cannot be negative'],
         required:true
-    },
-    createdAt:{
-        type: Date,
-        required: true
     }
+},{timestamps:true})
 
-})
+export default mongoose.model("Bid", bidSchema)

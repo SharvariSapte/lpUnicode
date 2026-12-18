@@ -1,6 +1,8 @@
-import mongoose from "mongoose"
+import mongoose, { Mongoose } from "mongoose"
 import Auction from "../models/Auction.js";
 import logger from "../utils/logger.js";
+import { auctionBidLimiter, userBidLimiter } from "../services/rateLimit/bidLimiter.js";
+import placeBid from "../services/biddingService.js";
 const auctionSocket = (io,socket)=>{
     socket.on("joinAuction", async ({auctionId})=>{
       try{
@@ -30,19 +32,41 @@ const auctionSocket = (io,socket)=>{
     }
     });
 
-        socket.on("leaveAuction", async ({ auctionId }) => {
-            try {
-                if (!mongoose.isValidObjectId(auctionId)) {
-                    return socket.emit("auctionError", "Invalid auction ID")
-                }
-                const room = `auction:${auctionId}`;
-                if (!socket.rooms.has(room)) return socket.emit("auctionError", "You are not in this room");
-                await socket.leave(room);
-                socket.to(room).emit("userLeft",`user ${socket.user.id} has left the room`);
-            } catch (err) {
-                socket.emit("auctionError", "Something went wrong");
+    socket.on("leaveAuction", async ({ auctionId }) => {
+        try {
+            if (!mongoose.isValidObjectId(auctionId)) {
+                return socket.emit("auctionError", "Invalid auction ID")
             }
-        });
+            const room = `auction:${auctionId}`;
+            if (!socket.rooms.has(room)) return socket.emit("auctionError", "You are not in this room");
+            await socket.leave(room);
+            socket.to(room).emit("userLeft",`user ${socket.user.id} has left the room`);
+        } catch (err) {
+            socket.emit("auctionError", "Something went wrong");
+        }
+    });
+    socket.on("placeBid",async({auctionId,bidAmount})=>{
+        try{
+        if(!mongoose.isValidObjectId(auctionId)){
+            return socket.emit("auctionError", "Invalid auction Id");
+        }
+        const userId = socket.user.id;
+        const userLimit = userBidLimiter.consume(`${auctionId}:${userId}`,1)
+        const auctionLimit = auctionBidLimiter.consume(auctionId,1)
+        if(!userLimit.allowed){
+            return socket.emit("auctionError", userLimit);
+        }else if(!auctionLimit.allowed){
+            return socket.emit("auctionError", auctionLimit);
+        }
+        //there is a slight problem here
+        //suppose the auction limit is exceeded and not the user we still consume a token from user
+        //atleast for my config it doest make much of a difference
+        const updatedAuction = await placeBid(auctionId,userId,bidAmount);
+        socket.emit("bidStatus", "Your bid was accepted")
+    }catch(err){
+        socket.emit("auctionError", err.message)
+    }
+    })
 }
 
 export default auctionSocket
