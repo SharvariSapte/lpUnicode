@@ -1,7 +1,6 @@
 
 import cron from "node-cron";
 import Auction from "../models/Auction.js";
-import { ConnectionClosedEvent } from "mongodb";
 import logger from "../utils/logger.js";
 
 //is suitable for single-server setup.
@@ -18,7 +17,6 @@ export default function auctionStatusJob(io) {
 
             for (const auction of started) {
                 auction.status = "ACTIVE";
-                console.log(auction.status)
                 await auction.save();
                 io.to(`auction:${auction._id}`).emit(
                     "auctionStatusUpdated",
@@ -32,17 +30,29 @@ export default function auctionStatusJob(io) {
             });
 
             for (const auction of ended) {
-                auction.status = "ENDED";
-                await auction.save();
-                logger.info("auction status changed to ended")
-                io.to(`auction:${auction._id}`).emit(
-                    "auctionStatusUpdated",
-                    { status: "ENDED" }
+                const updatedAuction = await Auction.findOneAndUpdate(
+                    {
+                        _id: auction._id,
+                        status: "ACTIVE",
+                        endTime: { $lte: now }
+                    },
+                    {
+                        $set: { status: "ENDED" }
+                    },
+                    { new: true }
                 );
+                if (!updatedAuction) continue;
+                io.to(`auction:${auction._id}`).emit("auctionStatusUpdated", {
+                    status: "ENDED"
+                });
+                io.to(`auction:${auction._id}`).emit("auctionEnded", {
+                    auctionId: auction._id,
+                    finalHighestBid: updatedAuction.currentHighestBid,
+                    highestBidder: updatedAuction.highestBidder
+                });
             }
-
         } catch (err) {
-            console.error("Auction status job failed:", err);
+            logger.error("Auction status job failed:", err);
         }
     });
 }

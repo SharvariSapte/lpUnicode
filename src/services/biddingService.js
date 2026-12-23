@@ -11,15 +11,15 @@ export default async function placeBid(auctionId,userId,bidAmount){
     if (!Number.isFinite(bidAmount) || bidAmount <= 0) {
         throw new Error("Invalid bid amount");
     }
-    let updatedAuction;
+    let updatedAuction, newBid,before;
     const session = await mongoose.startSession();
 
     try{
-    await session.withTransaction(async ()=>{
+    await session.withTransaction(async ()=>{  
     const now = new Date();
-    updatedAuction = await Auction.findOneAndUpdate(
+    before = await Auction.findOneAndUpdate(
         {_id : auctionId,
-         sellerId: {$ne:userId},
+         seller: {$ne:userId},
          startTime : {$lte : now},
          endTime : {$gt : now},
          status : 'ACTIVE',
@@ -32,12 +32,12 @@ export default async function placeBid(auctionId,userId,bidAmount){
             currentHighestBid:bidAmount,
             highestBidder : userId
         }},
-        {new:true, runValidators : true, session}
+        {returnDocument:"before", runValidators : true, session}
     );
-
-if (!updatedAuction) {
-    throw new Error("Bid rejected: auction unavailable or bid is too low");
-}
+        if (!before) {
+            throw new Error("Bid rejected: auction unavailable or bid too low");
+        }
+updatedAuction = await Auction.findById(auctionId).session(session);
 
 //better but i didnt write this-
 //if (!updatedAuction) {
@@ -52,17 +52,16 @@ if (!updatedAuction) {
 //    throw new Error("Bid rejected: auction not active or bid too low");
 //}
 
-await bid.create(
-    [{
-    auctionId,
-    userId,
-    bidAmount
+[newBid] = await bid.create([{
+    auction: auctionId,
+    bidder: userId,
+    amount: bidAmount
     }],
     {session}
 );
 
 });
-return updatedAuction;
+return { updatedAuction, newBid, previousBidder: before.highestBidder ?? null};
 } finally{
     await session.endSession();
 }

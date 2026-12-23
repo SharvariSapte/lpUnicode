@@ -1,13 +1,14 @@
 import { ConnectionClosedEvent } from "mongodb";
 import socketAuth from "../middlewares/socketAuth.js";
 import auctionSocket from "./auctionSocket.js";
-
+import logger from "../utils/logger.js";
 const registerSocketHandlers = (io) =>{
     io.use(socketAuth); //midleware to authenticate the user
     try{
     io.on("connection",(socket)=>{
-        console.log(`user id: ${socket.user.id} connected`);
-        console.log(socket.handshake.query);
+        socket.join(socket.user.id)
+        logger.info(`user id: ${socket.user.id} connected`);
+        logger.info(socket.handshake.query);
         //stored the user id from decoded in socketauth middleware
         auctionSocket(io,socket)//register the umm auction events
         socket.on("disconnect", ()=>{
